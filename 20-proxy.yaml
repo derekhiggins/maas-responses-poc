@@ -20,7 +20,7 @@ spec:
       secretRef:
         name: web-search
         key: api-key
-  # Requires gateway-controller spec.clusters (#169).
+  # Requires gateway-controller spec.clusters (gateway-controller#169).
   clusters:
     - name: summarizer
       endpoints:

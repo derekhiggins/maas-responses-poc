@@ -13,19 +13,18 @@ OpenAI Responses and Conversations on Praxis, deployed with the gateway-controll
 
 - Image `ghcr.io/praxis-proxy/ai:0.15.1-experimental`. Only the `-experimental` build has
   the Responses filters; it also has the `praxis` binary name the controller runs.
-- The gateway-controller `bin/kind` (v0.33.0); an older system `kind` fails with
-  `unknown containerd config version: 4`.
-- bash, openssl, curl with `--json` and jq.
-- gateway-controller `main` (#169 or later) for `spec.clusters`, used by `responses`.
-  Install the matching CRDs, then build and deploy to kind:
+- bash, openssl, curl with `--json`, jq, kubectl and podman or docker.
+- gateway-controller `main` with
+  [#169](https://github.com/praxis-proxy/gateway-controller/pull/169) (`spec.clusters`,
+  used by `responses`); there is no release yet. From a gateway-controller checkout,
+  create a kind cluster with the controller built and deployed:
 
 ```console
-make docker-build IMG=docker.io/library/gateway-controller:dev
-podman save -o /var/tmp/gc-dev.tar docker.io/library/gateway-controller:dev
-KIND_EXPERIMENTAL_PROVIDER=podman bin/kind load image-archive /var/tmp/gc-dev.tar --name gateway-controller-dev
-make deploy IMG=gateway-controller:dev && git checkout config/manager/kustomization.yaml
-kubectl -n gateway-controller-system rollout restart deploy/gateway-controller-controller-manager
+make kind-up KIND_CLUSTER_NAME=responses-poc
 ```
+
+This uses the repo's `bin/kind` (v0.33.0); an older system `kind` fails with
+`unknown containerd config version: 4`.
 
 ## Setup
 
@@ -36,8 +35,13 @@ kubectl -n responses-poc create secret generic postgres \
 kubectl -n responses-poc create secret generic web-search --from-literal=api-key=poc-dummy-key
 kubectl apply -f 10-backends.yaml -f 20-proxy.yaml -f 50-proxy-maas.yaml
 kubectl -n responses-poc wait --for=condition=Ready proxy/responses proxy/tenant --timeout=180s
-kubectl -n responses-poc port-forward svc/tenant 18085:8080 &
-kubectl -n responses-poc port-forward svc/responses 18084:8080 &
+```
+
+In separate terminals, start the port-forwards, then run the tests:
+
+```console
+kubectl -n responses-poc port-forward svc/tenant 18085:8080
+kubectl -n responses-poc port-forward svc/responses 18084:8080
 bash test-maas.sh
 bash test-proxy.sh
 ```
@@ -116,7 +120,7 @@ MaaS reconciliation remain separate integration work.
   emits a `function_call` whenever function tools are present and a message once a
   `function_call_output` follows, so one tool round then an answer. Web search uses
   `native_tool_compat: true` (the sim rejects hosted tool types).
-- `insecureOptions.allowPrivateUpstreams` (gateway-controller #114) for the in-cluster
+- `insecureOptions.allowPrivateUpstreams` ([gateway-controller#114](https://github.com/praxis-proxy/gateway-controller/pull/114)) for the in-cluster
   MCP mock. Model upstreams use per-host `trusted_private_endpoints`.
 
 `test-proxy.sh` verifies stored Responses, retrieval, continuation, streamed storage,
@@ -134,9 +138,10 @@ Also verified manually:
 ## Findings
 
 - Top-level clusters: ai v0.15 replaced the compact filter's `inference_url` with a
-  required `cluster` naming a top-level cluster (ai#2440). `http_callout`,
+  required `cluster` naming a top-level cluster ([ai#2440](https://github.com/praxis-proxy/ai/pull/2440)). `http_callout`,
   `external_metering`, the MCP broker and the Files S3 store also need top-level clusters.
-  Core renders typed `spec.clusters` (#169).
+  Core renders typed `spec.clusters`
+  ([gateway-controller#169](https://github.com/praxis-proxy/gateway-controller/pull/169)).
 - Status: config errors only show at pod start. A new pod crash-looping on bad config left
   the Proxy `Programmed=True` and `Ready=False RollingOut "1/1 updated, 1/1 ready"` (the
   ready replica was the old pod).
@@ -150,7 +155,8 @@ Also verified manually:
   - The stores reject any DNS name or private address in `database_url` unless
     `allow_private_database_url: true`, which `insecureOptions` doesn't cover.
 - Postgres TLS: `ssl_mode` defaults to `verify-full`; `ssl_root_cert` and client certs are
-  file paths. Core supports mounted filter files (#137); the POC uses `ssl_mode: disable`.
+  file paths. Core supports mounted filter files
+  ([gateway-controller#137](https://github.com/praxis-proxy/gateway-controller/pull/137)); the POC uses `ssl_mode: disable`.
 - The store connection settings (URL, TLS, private opt-in) are repeated in
   `openai_conversations` and `openai_responses_store`; a store Secret/ref rendered into
   both would remove the duplication.
