@@ -16,7 +16,7 @@ Use the gateway-controller `bin/kind` (v0.33.0); an older system `kind` fails wi
 
 ## Controller
 
-Both agentic examples need `spec.clusters`, available on gateway-controller
+`20-proxy.yaml` needs `spec.clusters`, available on gateway-controller
 `main` since #169. Install the matching CRDs, then build and deploy to kind:
 
 ```console
@@ -27,54 +27,53 @@ make deploy IMG=gateway-controller:dev && git checkout config/manager/kustomizat
 kubectl -n gateway-controller-system rollout restart deploy/gateway-controller-controller-manager
 ```
 
-## Backends (phase 1)
+## Backends
 
 ```console
 kubectl apply -f 00-namespace.yaml
 kubectl -n responses-poc create secret generic postgres \
   --from-literal=password="$(openssl rand -hex 16)"
+kubectl -n responses-poc create secret generic web-search --from-literal=api-key=poc-dummy-key
 kubectl apply -f 10-backends.yaml
 ```
 
 - `sim:8000` - llm-d-inference-sim v1.2.0, model `test-model`, `--max-model-len=8192`.
   Serves `/v1/responses` natively (non-streaming, `stream: true`, multi-turn `input`
-  arrays), so phase 2 uses `openai_responses_proxy` passthrough.
+  arrays), so the Proxy uses `openai_responses_proxy` passthrough.
 - `postgres:5432` - Postgres 17 on a PVC, user/db `praxis`, password in Secret
   `postgres` key `password`. Use `postgres://praxis@postgres:5432/praxis` with
   `PGPASSWORD` from `secretEnv`.
-- `tools-mock:8000` - mock MCP server and Brave search API for phase 4.
+- `tools-mock:8000` - JSON-RPC MCP endpoint (`/mcp`, tool `get_weather`) and a fake Brave
+  API (`/res/v1/web/search`).
 
-## Stateless Responses (phase 2)
-
-```console
-kubectl apply -f 20-proxy-stateless.yaml
-```
-
-All phases use simulator Service DNS with `trusted_private_endpoints`. Manifests
-20, 30, 40 and 41 replace the same `responses` Proxy. After switching, check the
-current generation's conditions and allow time for config reload before testing.
-
-Verified:
-- Proxy `Accepted`, `ResolvedRefs`, `Programmed`, `Ready`
-- Rendered config matches `response-store.yaml` minus the store (controller adds `name`
-  and `failure_mode: closed` to each top-level filter)
-- `POST /v1/responses` non-streaming and `stream: true` return 200 via the `responses`
-  Service; streamed events gain `sequence_number`
-- `GET /v1/responses/{id}` returns 404 (no store)
-
-## Stateful Responses + Conversations (phase 3)
+## Proxy
 
 ```console
-kubectl apply -f 30-proxy-stateful.yaml
+kubectl apply -f 20-proxy.yaml
 kubectl -n responses-poc run t --rm -i --restart=Never --image=curlimages/curl \
   --command -- sh -s < test-stateful.sh
+kubectl -n responses-poc run t --rm -i --restart=Never --image=curlimages/curl \
+  --command -- sh -s < test-agentic.sh
 ```
 
-Adds `openai_conversations`, `openai_responses_store` (both `backend: postgres`,
-`allow_private_database_url: true`, `ssl_mode: disable`) and `openai_responses_rehydrate`.
-`database_url` has no password; `PGPASSWORD` comes from `secretEnv`.
+`20-proxy.yaml` sets `insecureOptions.allowPrivateUpstreams` (gateway-controller #114) for the in-cluster MCP mock.
+Model upstreams use simulator Service DNS with `trusted_private_endpoints`.
+
+Filters:
+- `openai_conversations`, `openai_responses_store` (both `backend: postgres`,
+  `allow_private_database_url: true`, `ssl_mode: disable`) and `openai_responses_rehydrate`.
+  `database_url` has no password; `PGPASSWORD` comes from `secretEnv`.
+- `openai_responses_compact` calls the top-level `summarizer` cluster from `spec.clusters`.
+- The IRR loops through web search, the MCP connector and `openai_agentic_loop`. The sim
+  emits a `function_call` whenever function tools are present and a message once a
+  `function_call_output` follows, so one tool round then an answer. Web search uses
+  `native_tool_compat: true` (the sim rejects hosted tool types).
 
 Verified:
+- Proxy `Accepted`, `ResolvedRefs`, `Programmed`, `Ready`; the controller adds `name` and
+  `failure_mode: closed` to each top-level filter
+- `POST /v1/responses` non-streaming and `stream: true` return 200 via the `responses`
+  Service; streamed events gain `sequence_number`
 - Store honours `PGPASSWORD`; tables created in Postgres on first use
 - `store` default true: `GET /v1/responses/{id}`, `GET .../input_items`, `DELETE` (then 404)
 - `stream: true` responses are stored and retrievable
@@ -82,48 +81,23 @@ Verified:
 - `POST /v1/conversations`, two responses with `conversation`, items list has all four items
 - Deleting the Praxis pod keeps responses, conversations and continuation working
 - Editing a filter field (IRR `timeout_ms`) does not roll the pod; hot reload after ~35s
-
-## Agentic loop and compaction (phase 4)
-
-```console
-# 40-proxy-agentic.yaml sets insecureOptions.allowPrivateUpstreams (gateway-controller #114)
-# and spec.clusters (see Controller).
-kubectl -n responses-poc create secret generic web-search --from-literal=api-key=poc-dummy-key
-kubectl apply -f 40-proxy-agentic.yaml
-kubectl -n responses-poc run t --rm -i --restart=Never --image=curlimages/curl \
-  --command -- sh -s < test-agentic.sh
-```
-
-`tools-mock` serves a JSON-RPC MCP endpoint (`/mcp`, tool `get_weather`) and a fake Brave
-API (`/res/v1/web/search`). The sim emits a `function_call` whenever function tools are
-present and a message once a `function_call_output` follows, so one tool round then an
-answer. Web search uses `native_tool_compat: true` (the sim rejects hosted tool types).
-
-Verified:
 - IRR loop: web search request runs iteration 0 (tool call) and 1 (answer); output has
   `web_search_call` + `message`
 - Streaming loop composes one logical stream (one `response.completed`) and is stored
 - `WEB_SEARCH_API_KEY` via `secretEnv` reaches the provider as `x-subscription-token`
-- `POST /v1/responses/compact` with `previous_response_id` returns `response.compaction`
-  (summarizer callout to the sim Chat Completions endpoint)
-- On ai 0.15 (2026-12-14) compaction uses `cluster: summarizer`, a top-level cluster from
-  `spec.clusters`. Pointing the cluster at a dead port returns 502 ("summarization callout
-  rejected"); restoring it returns 200. Both edits hot reload on the same pod
-
 - MCP loop (buffered and streaming): `mcp_list_tools`, `mcp_call` with the server
   output, then `message`; the response also exposes the lowered `function_call`
   (`poc__get_weather`), which hosted OpenAI does not
-- With `allowPrivateUpstreams`, Service DNS names work for the IRR endpoint and MCP;
-  without it, `trusted_private_endpoints` covers the IRR endpoint but not MCP (see Findings)
-- Phase 3 checks still pass on this Proxy
+- `POST /v1/responses/compact` with `previous_response_id` returns `response.compaction`
+  (summarizer callout to the sim Chat Completions endpoint). Pointing the `summarizer`
+  cluster at a dead port returns 502 ("summarization callout rejected"); restoring it
+  returns 200. Both edits hot reload on the same pod
 
 ### Per-host trust comparison
 
-Apply `41-proxy-trusted.yaml` instead of 40 and run `test-agentic.sh` again.
-Both examples use `spec.clusters[].endpoints[].address` and `trustedPrivateEndpoints`
-for compaction. Only 40 enables `allowPrivateUpstreams` for the in-cluster MCP mock.
-With 41, expect MCP to return 502, but web search and compaction to return 200.
-Reapply 40 to restore MCP.
+Remove `insecureOptions` from `20-proxy.yaml`, apply it and run `test-agentic.sh` again.
+Expect MCP to return 502, but web search and compaction to return 200. Reapply the
+original to restore MCP.
 
 ## Findings
 
@@ -159,8 +133,7 @@ Reapply 40 to restore MCP.
 - Upstream hostnames don't need `allowPrivateUpstreams`: the `load_balancer` cluster's
   `trusted_private_endpoints` (inside `inlineFilter.config`) relaxes only the listed host,
   only to RFC 1918 / unique-local, and is the narrower option Praxis recommends. Verified
-  with `41-proxy-trusted.yaml`:
-  with `allowPrivateUpstreams` removed and the sim host trusted, inference, compaction and
+  with `allowPrivateUpstreams` removed and the sim host trusted: inference, compaction and
   web search work; MCP fails with `SsrfBlocked`. The MCP client, Files API
   (`openai_file_resolve`) and NeMo guardrails callouts only honour the global flag, so
   `allowPrivateUpstreams` is still needed for in-cluster MCP and Files.

@@ -1,5 +1,5 @@
 #!/bin/sh
-# Phase 3 checks; runs in-cluster: kubectl -n responses-poc run t --rm -i --restart=Never --image=curlimages/curl --command -- sh -s < test-stateful.sh
+# Stateful Responses and Conversations checks; runs in-cluster: kubectl -n responses-poc run t --rm -i --restart=Never --image=curlimages/curl --command -- sh -s < test-stateful.sh
 B=http://responses:8080
 j() { curl -s -H 'content-type: application/json' "$@"; echo; }
 field() { sed -n "s/.*\"$1\":\"\([^\"]*\)\".*/\1/p" | head -1; }

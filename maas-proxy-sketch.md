@@ -13,7 +13,7 @@ is on `MaasTenantConfig.spec.responses.webSearch` (`provider`, `credentialSecret
 MCP and compaction have no proposed CRD fields in that PR.
 
 Based on the POC
-([README.md](README.md), `40-proxy-agentic.yaml`, `41-proxy-trusted.yaml`), gateway-controller
+([README.md](README.md), `20-proxy.yaml`), gateway-controller
 `main` (`157c4ac`), praxis-proxy/ai `origin/main` and the MaaS 3.6
 [guardrails-responses design](https://github.com/opendatahub-io/models-as-a-service/tree/main/docs/content/architecture-internals/proposals/guardrails-responses).
 
@@ -124,7 +124,7 @@ Things to note:
 - The 3.6 design proposes `responses-db-config` / `DB_CONNECTION_URL` (a full URL) plus a
   separate `responses-db-ca`. Praxis `database_url` is a plain string: it can't be read
   from an env var or file, and an embedded password would end up in the ConfigMap. So the
-  password is split into its own key and passed as `PGPASSWORD` (works, POC phase 3). The
+  password is split into its own key and passed as `PGPASSWORD` (works in the POC). The
   alternative is asking Praxis to support `database_url` from an env var or file, which
   keeps `DB_CONNECTION_URL` as is.
 - The generator reads the non-secret keys (`backend`, `url`, `sslMode`) from the Secret and
@@ -159,7 +159,7 @@ in #93.
 |---|---|---|---|
 | `insecureOptions.allowPrivateEndpoints` | Global, IP-literal upstreams | IP endpoints | No, if clusters use Service DNS names. The POC kept it on; dropping it is untested |
 | `insecureOptions.allowPrivateUpstreams` (#114) | Global, every upstream hostname and callout | In-cluster MCP, Files (`openai_file_resolve`), NeMo callouts (these only honour the global flag) | Only when an in-cluster MCP connector, Files or NeMo is configured |
-| `load_balancer` `clusters[].trusted_private_endpoints` | Per host, RFC 1918 / ULA only | Model Service hostnames (inference, IRR step) | Always, one per model host (`41-proxy-trusted.yaml`) |
+| `load_balancer` `clusters[].trusted_private_endpoints` | Per host, RFC 1918 / ULA only | Model Service hostnames (inference, IRR step) | Always, one per model host |
 | `allow_private_database_url` | Per store filter | Any `database_url` with a DNS name or private address | Always: the default rejects all DNS names, not just private ones |
 | `allow_private_inference_url` | Compact filter | In-cluster summarizer | When compaction is set |
 | Web search `base_url` | None | Public provider | Nothing. Runtime bug: an in-cluster `base_url` works without the global flag |

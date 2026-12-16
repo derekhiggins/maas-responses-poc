@@ -109,7 +109,7 @@ spec:
     - port: 5432
       targetPort: 5432
 ---
-# Phase 4: mock MCP server (POST /mcp, JSON-RPC, tool get_weather) and Brave search API
+# Mock MCP server (POST /mcp, JSON-RPC, tool get_weather) and Brave search API
 # (GET /res/v1/web/search) for agentic loop tests.
 apiVersion: v1
 kind: ConfigMap

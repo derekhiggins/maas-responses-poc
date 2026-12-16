@@ -1,5 +1,5 @@
 #!/bin/sh
-# Phase 4 checks; runs in-cluster: kubectl -n responses-poc run t --rm -i --restart=Never --image=curlimages/curl --command -- sh -s < test-agentic.sh
+# Agentic loop and compaction checks; runs in-cluster: kubectl -n responses-poc run t --rm -i --restart=Never --image=curlimages/curl --command -- sh -s < test-agentic.sh
 B=http://responses:8080
 j() { curl -s -w ' HTTP %{http_code}' -H 'content-type: application/json' "$@"; echo; }
 

@@ -1,6 +1,6 @@
-# trusted_private_endpoints test: 40-proxy-agentic.yaml without allowPrivateUpstreams; the IRR
-# upstream uses the load_balancer cluster setting instead. Inference, compaction, web search
-# work; MCP fails with SsrfBlocked. Runs on gateway-controller main.
+# Stateful Responses + Conversations on Postgres, agentic loop (MCP, web search) and compaction.
+# Based on praxis-proxy/ai response-store.yaml, conversations.yaml, mcp-streaming.yaml,
+# web-search.yaml and compact.yaml.
 apiVersion: praxis.io/v1alpha1
 kind: Proxy
 metadata:
@@ -8,6 +8,9 @@ metadata:
   namespace: responses-poc
 spec:
   image: ghcr.io/praxis-proxy/ai:0.15.1-experimental
+  insecureOptions:
+    # Required for the in-cluster MCP mock, not for model routing.
+    allowPrivateUpstreams: true
   secretEnv:
     - name: PGPASSWORD
       secretRef:
@@ -17,6 +20,7 @@ spec:
       secretRef:
         name: web-search
         key: api-key
+  # Requires gateway-controller spec.clusters (#169).
   clusters:
     - name: summarizer
       endpoints:
