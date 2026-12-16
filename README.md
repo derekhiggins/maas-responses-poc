@@ -4,7 +4,7 @@
 It includes paired MaaS inputs and Core output, setup and assertions for shared
 Chat and Responses routing. It uses its own `maas-target` namespace.
 
-The earlier experiments below use `responses-poc`. See [../POC-PLAN.md](../POC-PLAN.md).
+The earlier experiments below use `responses-poc`.
 
 ## Runtime image
 
@@ -169,8 +169,7 @@ Reapply 40 to restore MCP.
   `trusted_private_endpoints` (upstreams), global `allow_private_upstreams` (MCP,
   Files callouts).
 - Runtime: the web search `base_url` callout reaches an in-cluster Service DNS name
-  without `allow_private_upstreams`, although the ai source says it is gated by it
-  ([issues-praxis-ai-runtime.md](issues-praxis-ai-runtime.md)).
+  without `allow_private_upstreams`, although the ai source says it is gated by it.
 - `openai_responses_store` / `openai_conversations` reject DNS names and private
   addresses in `database_url` unless `allow_private_database_url: true`. An in-cluster
   Postgres Service needs this "dev/test" opt-in. Expressible in `inlineFilter.config`,
@@ -185,8 +184,7 @@ Reapply 40 to restore MCP.
   `secretEnv`, `insecureOptions`). Filter chain changes do not roll (contrary to the #82
   review note): the ConfigMap updates in place and Praxis hot-reloads after the kubelet
   volume sync (35-60s). `Ready` stays `True` meanwhile with the old config serving.
-- Runtime: MCP responses include the lowered `function_call` item next to `mcp_call`
-  ([issues-praxis-ai-runtime.md](issues-praxis-ai-runtime.md)).
+- Runtime: MCP responses include the lowered `function_call` item next to `mcp_call`.
 - `openai_responses_request` `on_invalid` covers only bodies that fail to parse
   (`{not json` gets a 400); schema-invalid JSON such as `{"input":42}` reaches the
   backend by design.

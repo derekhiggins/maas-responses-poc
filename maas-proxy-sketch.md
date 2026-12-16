@@ -162,7 +162,7 @@ in #93.
 | `load_balancer` `clusters[].trusted_private_endpoints` | Per host, RFC 1918 / ULA only | Model Service hostnames (inference, IRR step) | Always, one per model host (`41-proxy-trusted.yaml`) |
 | `allow_private_database_url` | Per store filter | Any `database_url` with a DNS name or private address | Always: the default rejects all DNS names, not just private ones |
 | `allow_private_inference_url` | Compact filter | In-cluster summarizer | When compaction is set |
-| Web search `base_url` | None | Public provider | Nothing. Runtime bug: an in-cluster `base_url` works without the global flag ([issues-praxis-ai-runtime.md](issues-praxis-ai-runtime.md)) |
+| Web search `base_url` | None | Public provider | Nothing. Runtime bug: an in-cluster `base_url` works without the global flag |
 
 `allowPrivateUpstreams` is the only broad switch, and MCP has no per-host alternative. MaaS
 should only set it when an in-cluster MCP connector is configured, which only a platform
