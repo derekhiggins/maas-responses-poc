@@ -33,7 +33,7 @@ kubectl -n gateway-controller-system rollout restart deploy/gateway-controller-c
 kubectl apply -f 00-namespace.yaml
 kubectl -n responses-poc create secret generic postgres \
   --from-literal=password="$(openssl rand -hex 16)"
-kubectl apply -f 10-sim.yaml -f 11-postgres.yaml
+kubectl apply -f 10-backends.yaml
 ```
 
 - `sim:8000` - llm-d-inference-sim v1.2.0, model `test-model`, `--max-model-len=8192`.
@@ -42,6 +42,7 @@ kubectl apply -f 10-sim.yaml -f 11-postgres.yaml
 - `postgres:5432` - Postgres 17 on a PVC, user/db `praxis`, password in Secret
   `postgres` key `password`. Use `postgres://praxis@postgres:5432/praxis` with
   `PGPASSWORD` from `secretEnv`.
+- `tools-mock:8000` - mock MCP server and Brave search API for phase 4.
 
 ## Stateless Responses (phase 2)
 
@@ -87,7 +88,6 @@ Verified:
 ```console
 # 40-proxy-agentic.yaml sets insecureOptions.allowPrivateUpstreams (gateway-controller #114)
 # and spec.clusters (see Controller).
-kubectl apply -f 12-tools-mock.yaml
 kubectl -n responses-poc create secret generic web-search --from-literal=api-key=poc-dummy-key
 kubectl apply -f 40-proxy-agentic.yaml
 kubectl -n responses-poc run t --rm -i --restart=Never --image=curlimages/curl \

@@ -48,9 +48,7 @@ curl with `--json`, and jq. Run from this directory with a fresh `maas-target` n
 ```bash
 kubectl create namespace maas-target
 openssl rand -hex 16 | tr -d '\n' | kubectl -n maas-target create secret generic postgres --from-file=password=/dev/stdin
-for file in 10-sim.yaml 11-postgres.yaml; do
-  sed 's/namespace: responses-poc/namespace: maas-target/' "$file" | kubectl apply -f -
-done
+sed 's/namespace: responses-poc/namespace: maas-target/' 10-backends.yaml | kubectl apply -f -
 kubectl -n maas-target rollout status deploy/postgres --timeout=180s
 kubectl -n maas-target rollout status deploy/sim --timeout=180s
 kubectl apply -f 50-proxy-maas.yaml
