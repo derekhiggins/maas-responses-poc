@@ -1,0 +1,28 @@
+# Illustrative inputs for models-as-a-service#2009. Do not apply to kind.
+apiVersion: maas.opendatahub.io/v1alpha1
+kind: AITenant
+metadata:
+  name: example
+  namespace: ai-tenants
+spec:
+  responses:
+    enabled: true
+    storage:
+      mode: PlatformDefault
+      deletionPolicy: Retain
+    retention:
+      maxAge: 168h
+---
+apiVersion: maas.opendatahub.io/v1alpha1
+kind: MaaSModelRef
+metadata:
+  name: test-model
+  namespace: models
+spec:
+  tenantRef: example
+  modelRef:
+    kind: LLMInferenceService
+    name: test-model
+  capabilities:
+    responses:
+      mode: ChatCompletions
