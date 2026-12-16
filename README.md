@@ -50,11 +50,11 @@ kubectl apply -f 10-backends.yaml
 
 ```console
 kubectl apply -f 20-proxy.yaml
-kubectl -n responses-poc run t --rm -i --restart=Never --image=curlimages/curl \
-  --command -- sh -s < test-stateful.sh
-kubectl -n responses-poc run t --rm -i --restart=Never --image=curlimages/curl \
-  --command -- sh -s < test-agentic.sh
+kubectl -n responses-poc wait --for=condition=Ready proxy/responses --timeout=180s
+kubectl -n responses-poc port-forward svc/responses 18084:8080
 ```
+
+In another terminal, run `bash test-proxy.sh` (needs bash, curl with `--json` and jq).
 
 `20-proxy.yaml` sets `insecureOptions.allowPrivateUpstreams` (gateway-controller #114) for the in-cluster MCP mock.
 Model upstreams use simulator Service DNS with `trusted_private_endpoints`.
@@ -95,9 +95,9 @@ Verified:
 
 ### Per-host trust comparison
 
-Remove `insecureOptions` from `20-proxy.yaml`, apply it and run `test-agentic.sh` again.
-Expect MCP to return 502, but web search and compaction to return 200. Reapply the
-original to restore MCP.
+Remove `insecureOptions` from `20-proxy.yaml`, apply it and run `test-proxy.sh` again.
+Expect the MCP check to fail with 502; the checks before it pass. Reapply the original
+to restore MCP.
 
 ## Findings
 
