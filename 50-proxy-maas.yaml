@@ -3,7 +3,7 @@ apiVersion: praxis.io/v1alpha1
 kind: Proxy
 metadata:
   name: tenant
-  namespace: maas-target
+  namespace: responses-poc
 spec:
   image: ghcr.io/praxis-proxy/ai:0.15.1-experimental
   listeners:
@@ -41,7 +41,7 @@ spec:
             type: openai_conversations
             config:
               backend: postgres
-              database_url: postgres://praxis@postgres.maas-target.svc.cluster.local:5432/praxis
+              database_url: postgres://praxis@postgres.responses-poc.svc.cluster.local:5432/praxis
               allow_private_database_url: true
               ssl_mode: disable
               ttl: 168h
@@ -52,7 +52,7 @@ spec:
             type: openai_responses_store
             config:
               backend: postgres
-              database_url: postgres://praxis@postgres.maas-target.svc.cluster.local:5432/praxis
+              database_url: postgres://praxis@postgres.responses-poc.svc.cluster.local:5432/praxis
               allow_private_database_url: true
               ssl_mode: disable
               ttl: 168h
@@ -103,8 +103,8 @@ spec:
                     - filter: load_balancer
                       clusters:
                         - name: test-model
-                          endpoints: ["sim.maas-target.svc.cluster.local.:8000"]
-                          trusted_private_endpoints: [sim.maas-target.svc.cluster.local]
+                          endpoints: ["sim.responses-poc.svc.cluster.local.:8000"]
+                          trusted_private_endpoints: [sim.responses-poc.svc.cluster.local]
                           read_timeout_ms: 300000
                   on_result:
                     - default: true

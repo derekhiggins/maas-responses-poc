@@ -14,7 +14,7 @@ request() {
     printf '%s\n' "${result%$'\n'*}"
 }
 
-turn='{"model":"test-model","input":"Hello","max_output_tokens":8}'
+turn='{"model":"test-model","input":"Hello"}'
 first=$(request 200 responses --json "$turn")
 id=$(jq -er 'select(.object == "response" and .status == "completed") | .id' <<<"$first")
 request 200 "responses/$id" | jq -e --arg id "$id" '.id == $id' >/dev/null

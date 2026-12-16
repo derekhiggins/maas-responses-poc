@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Run with kubectl -n maas-target port-forward svc/tenant 18085:8080
+# Run with kubectl -n responses-poc port-forward svc/tenant 18085:8080
 set -euo pipefail
 base=http://127.0.0.1:18085/v1
 
@@ -20,7 +20,7 @@ request 200 alice chat/completions --json \
     jq -e '.object == "chat.completion" and (.choices | length > 0)' >/dev/null
 echo "PASS direct Chat Completions"
 
-turn='{"model":"test-model","input":"Hello","max_output_tokens":8,"store":true}'
+turn='{"model":"test-model","input":"Hello","store":true}'
 request 401 "" responses --json "$turn" | jq -e '.error.code == "missing_state_owner"' >/dev/null
 first=$(request 200 alice responses --json "$turn")
 id=$(jq -er 'select(.object == "response" and .status == "completed") | .id' <<<"$first")
