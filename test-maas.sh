@@ -1,8 +1,11 @@
 #!/usr/bin/env bash
-# Run with kubectl -n responses-poc port-forward svc/tenant 18085:8080
+# Tests the tenant Proxy. Requires:
+#   kubectl -n responses-poc port-forward svc/tenant 18085:8080
+# shellcheck disable=SC2016 # $names in single quotes are jq variables
 set -euo pipefail
 base=http://127.0.0.1:18085/v1
 
+# request STATUS SUBJECT PATH [CURL_ARGS...]: call PATH as SUBJECT, require STATUS, print the body.
 request() {
     local expected=$1 subject=$2 path=$3 result
     shift 3
@@ -15,36 +18,56 @@ request() {
     printf '%s\n' "${result%$'\n'*}"
 }
 
+# check FILTER [JQ_ARGS...]: fail unless the JSON on stdin matches FILTER.
+check() {
+    jq -e "$@" >/dev/null
+}
+
+# turn [FILTER] [JQ_ARGS...]: print a stored Responses request body, edited by FILTER.
+turn() {
+    local filter=${1:-.}
+    shift $(($# > 0))
+    jq -nc "{model: \"test-model\", input: \"Hello\", store: true} | $filter" "$@"
+}
+
+# streamed_id: print the response id from the SSE stream on stdin.
+streamed_id() {
+    sed -n 's/^data: //p' |
+        jq -ser 'map(select(.type == "response.completed")) | select(length == 1) | .[0].response.id'
+}
+
 request 200 alice chat/completions --json \
     '{"model":"test-model","messages":[{"role":"user","content":"Hello"}],"max_tokens":8}' |
-    jq -e '.object == "chat.completion" and (.choices | length > 0)' >/dev/null
+    check '.object == "chat.completion" and (.choices | length > 0)'
 echo "PASS direct Chat Completions"
 
-turn='{"model":"test-model","input":"Hello","store":true}'
-request 401 "" responses --json "$turn" | jq -e '.error.code == "missing_state_owner"' >/dev/null
-first=$(request 200 alice responses --json "$turn")
+request 401 "" responses --json "$(turn)" | check '.error.code == "missing_state_owner"'
+
+first=$(request 200 alice responses --json "$(turn)")
 id=$(jq -er 'select(.object == "response" and .status == "completed") | .id' <<<"$first")
-request 200 alice "responses/$id" | jq -e --arg id "$id" '.id == $id' >/dev/null
+request 200 alice "responses/$id" | check '.id == $id' --arg id "$id"
 request 404 bob "responses/$id" >/dev/null
-next=$(jq -c --arg id "$id" '.previous_response_id = $id' <<<"$turn")
-request 400 bob responses --json "$next" | jq -e '.error.message | contains("not found")' >/dev/null
+
+next=$(turn '.previous_response_id = $id' --arg id "$id")
+request 400 bob responses --json "$next" | check '.error.message | contains("not found")'
+# The continuation includes the first turn, so it uses more input tokens
 request 200 alice responses --json "$next" |
-    jq -e --argjson first "$first" '.usage.input_tokens > $first.usage.input_tokens' >/dev/null
+    check '.usage.input_tokens > $first.usage.input_tokens' --argjson first "$first"
 echo "PASS translated Responses, retrieval, continuation and subject isolation"
 
-stream=$(request 200 alice responses --json "$(jq -c '.stream = true' <<<"$turn")")
-sid=$(sed -n 's/^data: //p' <<<"$stream" |
-    jq -ser 'map(select(.type == "response.completed")) | select(length == 1) | .[0].response.id')
-request 200 alice "responses/$sid" | jq -e --arg id "$sid" '.id == $id' >/dev/null
+sid=$(request 200 alice responses --json "$(turn '.stream = true')" | streamed_id)
+request 200 alice "responses/$sid" | check '.id == $id' --arg id "$sid"
 echo "PASS streamed response stored and retrieved"
 
 cid=$(request 200 alice conversations --json '{}' | jq -er '.id')
 for input in first second; do
-    body=$(jq -c --arg cid "$cid" --arg input "$input" '.conversation = $cid | .input = $input' <<<"$turn")
-    request 200 alice responses --json "$body" | jq -e '.status == "completed"' >/dev/null
+    body=$(turn '.conversation = $cid | .input = $input' --arg cid "$cid" --arg input "$input")
+    request 200 alice responses --json "$body" | check '.status == "completed"'
 done
-request 200 alice "conversations/$cid/items" | jq -e '(.data | length) == 4' >/dev/null
+# Two turns: each adds a user message and an assistant message
+request 200 alice "conversations/$cid/items" | check '(.data | length) == 4'
 request 404 bob "conversations/$cid/items" >/dev/null
+
 request 404 bob "responses/$id" -X DELETE >/dev/null
 request 200 alice "responses/$id" -X DELETE >/dev/null
 request 404 alice "responses/$id" >/dev/null

@@ -3,11 +3,10 @@
 OpenAI Responses and Conversations on Praxis, deployed with the gateway-controller
 `Proxy` CRD on kind. Two Proxies share the `responses-poc` namespace and backends:
 
-- `tenant` ([50-proxy-maas.yaml](50-proxy-maas.yaml)) - hand-written target for the AIGC
-  generator: one MaaS tenant and one model, Chat and Responses on a shared chain.
-  **Start here.**
 - `responses` ([20-proxy.yaml](20-proxy.yaml)) - the wider Responses feature set: storage,
   conversations, MCP, web search and compaction.
+- `tenant` ([50-proxy-maas.yaml](50-proxy-maas.yaml)) - hand-written target for the AIGC
+  generator: one MaaS tenant and one model, Chat and Responses on a shared chain.
 
 ## Requirements
 
@@ -16,10 +15,12 @@ OpenAI Responses and Conversations on Praxis, deployed with the gateway-controll
 - bash, openssl, curl with `--json`, jq, kubectl and podman or docker.
 - gateway-controller `main` with
   [#169](https://github.com/praxis-proxy/gateway-controller/pull/169) (`spec.clusters`,
-  used by `responses`); there is no release yet. From a gateway-controller checkout,
-  create a kind cluster with the controller built and deployed:
+  used by `responses`); there is no release yet. From the root of a gateway-controller
+  checkout, create a kind cluster with the controller built and deployed:
 
 ```console
+git clone https://github.com/praxis-proxy/gateway-controller.git
+cd gateway-controller
 make kind-up KIND_CLUSTER_NAME=responses-poc
 ```
 
@@ -27,6 +28,8 @@ This uses the repo's `bin/kind` (v0.33.0); an older system `kind` fails with
 `unknown containerd config version: 4`.
 
 ## Setup
+
+Run these from this directory (the one containing this README):
 
 ```console
 kubectl apply -f 00-namespace.yaml
@@ -37,13 +40,15 @@ kubectl apply -f 10-backends.yaml -f 20-proxy.yaml -f 50-proxy-maas.yaml
 kubectl -n responses-poc wait --for=condition=Ready proxy/responses proxy/tenant --timeout=180s
 ```
 
-In separate terminals, start the port-forwards, then run the tests:
+Start the port-forwards in the background, run the tests, then stop the port-forwards:
 
 ```console
-kubectl -n responses-poc port-forward svc/tenant 18085:8080
-kubectl -n responses-poc port-forward svc/responses 18084:8080
+kubectl -n responses-poc port-forward svc/tenant 18085:8080 >/dev/null &
+kubectl -n responses-poc port-forward svc/responses 18084:8080 >/dev/null &
+sleep 2
 bash test-maas.sh
 bash test-proxy.sh
+kill %1 %2
 ```
 
 Backends:
